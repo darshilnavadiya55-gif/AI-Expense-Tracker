@@ -12,7 +12,7 @@ class Database:
 db = Database()
 
 async def connect_to_mongo():
-    logger.info("Connecting to MongoDB Atlas...")
+    logger.info("Connecting to MongoDB...")
     
     # Read configured DB name
     db_name = settings.DB_NAME
@@ -29,9 +29,10 @@ async def connect_to_mongo():
         logger.warning(f"Error parsing database name from MONGODB_URL: {e}. Defaulting to '{db_name}'.")
 
     # Connect client
-    db.client = AsyncIOMotorClient(settings.MONGODB_URL)
+    db.client = AsyncIOMotorClient(settings.MONGODB_URL, serverSelectionTimeoutMS=5000)
     db.db = db.client[db_name]
     
+    await db.db.command("ping")
     logger.info(f"Successfully connected to MongoDB database: {db_name}")
     
     # Initialize indexes
@@ -70,3 +71,4 @@ async def create_indexes():
             logger.info("MongoDB indexes successfully verified and created.")
         except Exception as e:
             logger.error(f"Failed to create MongoDB indexes: {e}")
+            raise

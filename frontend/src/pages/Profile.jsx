@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Mail, DollarSign, ShieldAlert, Sparkles, Moon, Sun, Trash2, Save } from 'lucide-react';
+import { User, Mail, DollarSign, ShieldAlert, Sparkles, Moon, Sun, LogOut, Save } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Input, Select } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
-import { useToast } from '../components/ui/Toast';
-import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/ui/useToast';
+import { useAuth } from '../context/useAuth';
 
 export const Profile = ({ profile, updateProfile, clearAllData }) => {
   const navigate = useNavigate();
@@ -14,6 +14,8 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
   
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState(profile.email);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const changingEmail = email.trim() !== profile.email;
   const [budget, setBudget] = useState(profile.budget.toString());
   const [currency, setCurrency] = useState(profile.currency);
   const [avatar, setAvatar] = useState(profile.avatar);
@@ -37,7 +39,7 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || parseFloat(budget) <= 0) {
+    if (!name.trim() || !email.trim() || !Number.isFinite(parseFloat(budget)) || parseFloat(budget) <= 0) {
       toast.error('Please enter valid profile and budget entries');
       return;
     }
@@ -46,10 +48,17 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
       await updateProfile({
         name: name.trim(),
         email: email.trim(),
+        ...(changingEmail && { current_password: currentPassword }),
         budget: parseFloat(budget),
         currency,
         avatar,
       });
+      if (changingEmail) {
+        await logout();
+        toast.success('Email updated. Please sign in again.');
+        navigate('/login', { replace: true });
+        return;
+      }
       toast.success('Profile parameters updated successfully!');
     } catch (err) {
       toast.error(err.message || 'Failed to update profile.');
@@ -58,14 +67,19 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
     }
   };
 
-  const handleClearData = () => {
+  const handleClearData = async () => {
     const confirmed = window.confirm(
-      'Are you absolutely sure you want to clear all transaction records and reset your preferences? This action is irreversible.'
+      'Sign out of this device?'
     );
     if (confirmed) {
+      try {
+        await logout();
+      } catch {
+        toast.error('Could not sign out. Please retry.');
+        return;
+      }
       clearAllData();
-      logout();
-      toast.warning('All transaction logs cleared. You have been signed out.');
+      toast.warning('You have been signed out.');
       navigate('/login', { replace: true });
     }
   };
@@ -78,7 +92,7 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
           Profile Settings
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-          Manage accounts, monthly spending caps, display configurations, and database registries
+          Manage your budget, currency and appearance.
         </p>
       </div>
 
@@ -117,7 +131,7 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
               <div className="flex justify-between items-center text-xs font-medium">
                 <span className="text-slate-600 dark:text-slate-300">System Theme</span>
                 <button
-                  onClick={() => updateProfile({ darkMode: !profile.darkMode })}
+                  onClick={() => updateProfile({ darkMode: !profile.darkMode }).catch(error => toast.error(error.message))}
                   className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/40 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer transition-colors duration-150 flex items-center space-x-1.5"
                 >
                   {profile.darkMode ? (
@@ -164,6 +178,11 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
                     required
                   />
 
+                  {changingEmail && (
+                    <Input id="current-password" label="Confirm current password"
+                      type="password" autoComplete="current-password" required
+                      value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
+                  )}
                   <Input
                     label="Monthly Budget Cap"
                     id="budget"
@@ -225,14 +244,14 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
             <CardHeader className="bg-red-500/5">
               <CardTitle className="text-red-600 dark:text-red-400 flex items-center space-x-2">
                 <ShieldAlert className="w-5 h-5 text-red-500 flex-shrink-0" />
-                <span>Zone of High Risk / Data Registry</span>
+                <span>Session</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="space-y-1">
-                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-none">Flush Database Registries</h4>
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 leading-none">Sign out of this device</h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium mt-1.5 max-w-md">
-                  This will completely clear your browser's localStorage cache, wiping out all logged expenses and reset preference targets back to defaults.
+                  Your saved expenses will remain in your account.
                 </p>
               </div>
               <Button
@@ -240,9 +259,9 @@ export const Profile = ({ profile, updateProfile, clearAllData }) => {
                 variant="danger"
                 size="sm"
                 className="cursor-pointer font-bold"
-                icon={Trash2}
+                icon={LogOut}
               >
-                Clear Database
+                Sign out
               </Button>
             </CardContent>
           </Card>

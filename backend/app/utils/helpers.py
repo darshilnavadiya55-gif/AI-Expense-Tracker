@@ -74,7 +74,7 @@ def clean_extracted_amount(amount_str: str) -> float:
     elif ',' in cleaned:
         # If there's only a comma, check if it looks like a decimal separator
         parts = cleaned.split(',')
-        if len(parts) == 2 and len(parts[1]) == 2:
+        if len(parts) == 2 and len(parts[1]) in (1, 2):
             cleaned = cleaned.replace(',', '.')
         else:
             cleaned = cleaned.replace(',', '')

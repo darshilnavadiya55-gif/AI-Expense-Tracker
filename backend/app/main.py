@@ -1,14 +1,14 @@
 import logging
-import os
+from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
-
+from fastapi.responses import FileResponse
 from app.config.settings import settings
-from app.database.connection import connect_to_mongo, close_mongo_connection
-from app.middleware.logging import LoggingMiddleware
+from app.database.connection import db, connect_to_mongo, close_mongo_connection
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from app.middleware.security import RequestGuard
 from app.routes import auth, users, expenses, receipts, analytics
 
 # Configure root logger format and level
@@ -36,36 +36,47 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Production-ready FastAPI backend for the AI Expense Tracker. Features receipt OCR, analytics pipelines, and AI budgeting integrations.",
-    docs_url="/docs",
+    docs_url=None if settings.PRODUCTION else "/docs",
+    openapi_url=None if settings.PRODUCTION else "/openapi.json",
     redoc_url="/redoc",
     lifespan=lifespan
 )
 
-# 1. Setup CORS Middleware
-# Allows seamless communication with modern React/Vite development frontends
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Adjust in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(RequestGuard)
 
-# 2. Add Logger Request Middleware
-app.add_middleware(LoggingMiddleware)
 
-# 3. Serve Saved Receipt Images (Static Files)
-# Allows the frontend to request stored receipts, e.g., http://localhost:8000/uploads/uuid.png
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Do not echo submitted values, passwords, or multipart data.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"msg": error["msg"], "loc": error["loc"]} for error in exc.errors()
+    ]})
 
-# 4. Wire Up Core Sub-Routers under prefix /api
+
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(users.router, prefix=settings.API_V1_STR)
 app.include_router(expenses.router, prefix=settings.API_V1_STR)
 app.include_router(receipts.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 
-# 6. Root route redirecting directly to API Swagger docs for easy developer exploration
-@app.get("/", include_in_schema=False)
-async def redirect_to_docs():
-    return RedirectResponse(url="/docs")
+@app.get("/healthz", include_in_schema=False)
+async def health():
+    try:
+        await db.db.command("ping")
+    except Exception:
+        raise HTTPException(503, "Database unavailable")
+    return {"status": "ok"}
+
+
+frontend = Path(settings.FRONTEND_DIR)
+if settings.PRODUCTION or (frontend / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def frontend_page(path: str):
+        if path == "favicon.svg":
+            return FileResponse(frontend / path)
+        if path not in {"", "login", "register", "dashboard", "add-expense",
+                        "receipts", "analytics", "profile"}:
+            raise HTTPException(404)
+        return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})

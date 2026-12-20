@@ -44,16 +44,15 @@ class AIService:
             try:
                 from google import genai
                 logger.info("Using Gemini API for receipt parsing...")
-                client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=prompt
-                )
+                async with genai.Client(api_key=settings.GEMINI_API_KEY, http_options={"timeout": 20000}).aio as client:
+                    response = await client.models.generate_content(
+                        model=settings.GEMINI_MODEL, contents=prompt
+                    )
                 parsed_json = self._extract_json_from_text(response.text)
                 if parsed_json:
                     return self._validate_and_sanitize_parsed_receipt(parsed_json, raw_text)
             except Exception as e:
-                logger.error(f"Gemini API receipt parsing failed: {e}. Falling back.")
+                logger.error(f"Gemini API receipt parsing failed: {type(e).__name__}. Falling back.")
 
         # Fallback: Local Regex Parsing Heuristics
         logger.info("Running local regex heuristic receipt parser...")
@@ -90,7 +89,6 @@ class AIService:
         history_summary = []
         for exp in expenses[:30]:  # Give last 30 expenses for token economy
             history_summary.append(
-                f"- Date: {exp.get('expense_date')}, Merchant: {exp.get('merchant')}, "
                 f"Amount: {exp.get('amount')}, Category: {exp.get('category')}"
             )
             
@@ -118,16 +116,15 @@ class AIService:
             try:
                 from google import genai
                 logger.info("Using Gemini API for insights...")
-                client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                response = client.models.generate_content(
-                    model="gemini-2.0-flash",
-                    contents=prompt
-                )
+                async with genai.Client(api_key=settings.GEMINI_API_KEY, http_options={"timeout": 20000}).aio as client:
+                    response = await client.models.generate_content(
+                        model=settings.GEMINI_MODEL, contents=prompt
+                    )
                 parsed_json = self._extract_json_from_text(response.text)
                 if parsed_json:
                     return parsed_json
             except Exception as e:
-                logger.error(f"Gemini API insights generation failed: {e}. Falling back.")
+                logger.error(f"Gemini API insights generation failed: {type(e).__name__}. Falling back.")
 
         # Fallback: Local Data-Science Insights Engine
         logger.info("Running local data-driven insights engine...")
@@ -254,32 +251,32 @@ class AIService:
         if len(merchant) > 50:
             merchant = merchant[:50].strip() + "..."
 
-        # Heuristic 2: Search for amounts (Total, Grand Total, Cash, Charged)
-        amount_matches = []
-        for line in lines:
-            line_lower = line.lower()
-            # Match formats like $10.00, USD 15.00, or 25.50
-            matches = re.findall(r'(?:\$|usd|eur)?\s*(\d+[\.,]\d{2})\b', line_lower)
-            if matches:
-                for match in matches:
-                    val = clean_extracted_amount(match)
-                    # Check if line contains keywords indicating grand total (avoid subtotal)
-                    is_grand_total = False
-                    if re.search(r'\b(grand\s+total|total\s+paid|amount\s+paid|charged)\b', line_lower):
-                        is_grand_total = True
-                    elif re.search(r'\btotal\b', line_lower) and not re.search(r'\bsubtotal\b', line_lower):
-                        is_grand_total = True
-                        
-                    if is_grand_total:
-                        amount = val
-                        break
-                    amount_matches.append(val)
-            if amount > 0.0:
-                break
-                
-        # If no explicit 'total' line was matched, pick the largest found value (usually the total)
-        if amount == 0.0 and amount_matches:
-            amount = max(amount_matches)
+        # Prefer explicit payable amounts over intermediate totals.
+        label = re.compile(
+            r"\b(grand\s*total|net\s*(?:amount|total|payable)|bill\s*(?:amount|total)|"
+            r"amount\s*(?:paid|due|payable|charged)|balance\s*due|to\s*pay|"
+            r"total\s*(?:paid|amount|payable|due)|charged|payable|total)\b", re.I
+        )
+        best_rank = 0
+        nonempty = [line.strip() for line in lines if line.strip()]
+        for index, line in enumerate(nonempty):
+            match = label.search(line)
+            if not match or re.search(r"\bsub\s*$", line[:match.start()], re.I):
+                continue
+            tail = line[match.end():].strip(" :=\t")
+            if not re.search(r"\d", tail) and index + 1 < len(nonempty):
+                tail = nonempty[index + 1]
+            # Ignore quantity, tax and date rows instead of guessing a price.
+            price = re.fullmatch(
+                r"(?:(?:rs\.?|inr|usd|eur|[₹$€£])\s*)?"
+                r"(\d+(?:,\d{2})*,\d{3}(?:\.\d{1,2})?|\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?)"
+                r"\s*(?:/-|inr|rs\.?|usd|eur)?", tail, re.I
+            )
+            rank = 1 if match.group().lower() == "total" else 2
+            if price and rank >= best_rank:
+                value = clean_extracted_amount(price.group(1))
+                if value > 0:
+                    amount, best_rank = value, rank
 
         # Heuristic 3: Dates search
         for line in lines:

@@ -21,6 +21,11 @@ from app.schemas.analytics import (
 )
 
 logger = logging.getLogger("app.routes.analytics")
+def next_month(start):
+    first = datetime.strptime(start, "%Y-%m-%d")
+    return (first + timedelta(days=32)).replace(day=1).date().isoformat()
+
+
 router = APIRouter(prefix="/analytics", tags=["Analytics & Insights"])
 
 @router.get("/summary", response_model=SpendSummaryResponse)
@@ -47,7 +52,7 @@ async def get_spending_summary(
         {
             "$match": {
                 "user_id": current_user["id"],
-                "expense_date": {"$gte": start_of_month}
+                "expense_date": {"$gte": start_of_month, "$lt": next_month(start_of_month)}
             }
         },
         {
@@ -140,7 +145,7 @@ async def get_weekly_spending(current_user: dict = Depends(get_current_user)):
         "user_id": current_user["id"],
         "expense_date": {"$gte": eight_weeks_ago}
     })
-    expenses = await cursor.to_list(length=1000)
+
     
     # Group in python to ensure timezone-clean ISO week labels
     # Key: "YYYY-W##", Value: amount
@@ -152,7 +157,7 @@ async def get_weekly_spending(current_user: dict = Depends(get_current_user)):
         year, week, _ = dt.isocalendar()
         weeks_map[f"{year}-W{week}"] = 0.0
         
-    for exp in expenses:
+    async for exp in cursor:
         try:
             exp_dt = datetime.strptime(exp["expense_date"], '%Y-%m-%d')
             year, week, _ = exp_dt.isocalendar()
@@ -212,14 +217,23 @@ async def get_budget_prediction(
         
     # Get user expenses for current month
     start_of_month = datetime.now(timezone.utc).replace(day=1).strftime('%Y-%m-%d')
-    cursor = db.db.expenses.find({
-        "user_id": current_user["id"],
-        "expense_date": {"$gte": start_of_month}
-    })
-    expenses_docs = await cursor.to_list(length=1000)
-    
-    serialized_expenses = serialize_list(expenses_docs)
-    
+    totals = db.db.expenses.aggregate([
+        {"$match": {"user_id": current_user["id"],
+                    "expense_date": {"$gte": start_of_month, "$lt": next_month(start_of_month)}}},
+        {"$group": {"_id": "$category", "amount": {"$sum": "$amount"}}},
+        {"$sort": {"amount": -1}},
+    ])
+    # Send only category totals to the insights service, never merchant details.
+    serialized_expenses = []
+    other = 0
+    async for row in totals:
+        if len(serialized_expenses) < 30:
+            serialized_expenses.append({"category": row["_id"], "amount": row["amount"]})
+        else:
+            other += row["amount"]
+    if other:
+        serialized_expenses.append({"category": "Other", "amount": other})
+
     # Process through AI Insights Service
     prediction = await ai_service.generate_spending_insights(serialized_expenses, budget)
     
@@ -305,9 +319,11 @@ async def get_dashboard_statistics(
     # Query database
     cur_cursor = db.db.expenses.find({
         "user_id": current_user["id"],
-        "expense_date": {"$gte": cur_month_start}
+        "expense_date": {"$gte": cur_month_start, "$lt": next_month(cur_month_start)}
     })
-    cur_expenses = await cur_cursor.to_list(length=1000)
+    cur_total = 0.0
+    async for expense in cur_cursor:
+        cur_total += expense["amount"]
     
     prev_pipeline = [
         {
@@ -329,7 +345,6 @@ async def get_dashboard_statistics(
     prev_cursor = db.db.expenses.aggregate(prev_pipeline)
     prev_res = await prev_cursor.to_list(length=1)
     
-    cur_total = sum(exp["amount"] for exp in cur_expenses)
     prev_total = prev_res[0]["total"] if prev_res else 0.0
     
     # MoM percentage

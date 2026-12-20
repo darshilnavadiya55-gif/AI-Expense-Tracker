@@ -1,3 +1,16 @@
+## Windows startup
+
+Configure MONGODB_URL and JWT_SECRET_KEY in backend/.env. Run these commands from the repository root with the backend virtual environment installed.
+
+    npm.cmd --prefix frontend run build
+    backend\venv\Scripts\python.exe backend\run_local.py
+
+Open http://127.0.0.1:8000 or the HOST and PORT configured in backend/.env. The same server serves the frontend and API. If the MongoDB URI has no database path, DB_NAME defaults to expense_tracker. Local test accounts are separate from Atlas.
+
+Only --check starts a disposable local MongoDB instance. It requires MongoDB Community Server, httpx and the Windows Arial font. For receipt scanning install Tesseract on PATH or use EasyOCR with cached English models. Run node check-pages.mjs from frontend for React rendering checks.
+
+See [Render deployment and launch checks](DEPLOY.md) for the current setup. Older examples below may describe the previous scanner.
+
 # 🤖 AI Expense Tracker
 
 A full-stack, AI-powered personal finance application that lets you **track expenses**, **scan receipts with OCR**, and receive **intelligent spending insights** — all in a sleek, modern interface.
@@ -24,7 +37,7 @@ A full-stack, AI-powered personal finance application that lets you **track expe
 | **Backend** | FastAPI, Python, Uvicorn (ASGI) |
 | **Database** | MongoDB Atlas (Motor async driver) |
 | **OCR** | EasyOCR (Deep Learning) |
-| **AI** | Google Gemini 2.0 Flash (with local heuristic fallback) |
+| **AI** | Gemini 3.1 Flash Lite (with local heuristic fallback) |
 | **Auth** | JWT (python-jose) + bcrypt |
 
 ---

@@ -1,7 +1,9 @@
-import React, { useEffect } from 'react';
+import { Home } from './pages/Home';
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { ToastProvider } from './components/ui/Toast';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import { AppLayout } from './layouts/AppLayout';
 import { useExpenses } from './hooks/useExpenses';
 
@@ -28,17 +30,17 @@ const ProtectedRoute = ({ children }) => {
 // when a 401 is received, and forces a React-aware redirect to /login.
 // ---------------------------------------------------------------------------
 const AuthListener = () => {
-  const { logout } = useAuth();
+  const { expire } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     const handler = () => {
-      logout();
+      expire();
       navigate('/login', { replace: true });
     };
     window.addEventListener('auth:logout', handler);
     return () => window.removeEventListener('auth:logout', handler);
-  }, [logout, navigate]);
+  }, [expire, navigate]);
 
   return null;
 };
@@ -47,30 +49,40 @@ const AuthListener = () => {
 // Inner app shell — needs to be inside BrowserRouter for hooks to work
 // ---------------------------------------------------------------------------
 function AppShell() {
-  const { expenses, profile, addExpense, deleteExpense, updateProfile, clearAllData } = useExpenses();
+  const { isAuthenticated } = useAuth();
+  return <SessionRoutes key={String(isAuthenticated)} />;
+}
 
+function SessionRoutes() {
+  const { loading, loadError, expenses, profile, addExpense, deleteExpense, updateProfile, clearAllData } = useExpenses();
+
+  const theme = { darkMode: profile.darkMode, toggleTheme: () => updateProfile({ darkMode: !profile.darkMode }) };
   return (
     <>
       <AuthListener />
       <Routes>
-        {/* Public Routes */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/" element={<Home {...theme} />} />
+        <Route path="/login" element={<Login {...theme} />} />
+        <Route path="/register" element={<Register {...theme} />} />
 
         {/* Protected Routes */}
         <Route
-          path="/"
+
           element={
             <ProtectedRoute>
-              <AppLayout profile={profile} updateProfile={updateProfile} />
+              {loadError ? <main className="p-8">Could not load your account. {loadError}
+                <button onClick={() => window.location.reload()}>Retry</button></main>
+                : loading ? <div className="p-8">Loading account…</div>
+                : <AppLayout profile={profile} updateProfile={updateProfile} expenses={expenses} />}
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to="/dashboard" replace />} />
+
           <Route
             path="dashboard"
             element={
               <Dashboard
+                loading={loading}
                 expenses={expenses}
                 deleteExpense={deleteExpense}
                 profile={profile}
@@ -79,11 +91,11 @@ function AppShell() {
           />
           <Route
             path="add-expense"
-            element={<AddExpense addExpense={addExpense} />}
+            element={<AddExpense currency={profile.currency} addExpense={addExpense} />}
           />
           <Route
             path="receipts"
-            element={<ReceiptUpload addExpense={addExpense} />}
+            element={<ReceiptUpload currency={profile.currency} addExpense={addExpense} />}
           />
           <Route
             path="analytics"

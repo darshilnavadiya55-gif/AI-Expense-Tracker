@@ -1,32 +1,42 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { AuthContext } from './useAuth';
 
-const AuthContext = createContext(null);
+function synchronizeTabs() {
+  localStorage.setItem('session-changed', String(Date.now()));
+}
 
 export const AuthProvider = ({ children }) => {
-  // Hydrate from localStorage on first render
-  const [token, setToken] = useState(() => localStorage.getItem('token') || null);
-
-  const login = useCallback((accessToken) => {
-    localStorage.setItem('token', accessToken);
-    setToken(accessToken);
-  }, []);
-
-  const logout = useCallback(() => {
+  const [isAuthenticated, setAuthenticated] = useState(() => {
     localStorage.removeItem('token');
-    setToken(null);
+    sessionStorage.removeItem('token');
+    return document.cookie.split('; ').includes('expense_active=1');
+  });
+  useEffect(() => {
+    const refresh = event => {
+      if (event.key === 'session-changed') window.location.reload();
+    };
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
   }, []);
-
-  const isAuthenticated = Boolean(token);
-
+  const login = useCallback(() => {
+    setAuthenticated(true);
+    synchronizeTabs();
+  }, []);
+  const expire = useCallback(() => {
+    document.cookie = 'expense_active=; Path=/; Max-Age=0; SameSite=Strict';
+    setAuthenticated(false);
+  }, []);
+  const logout = useCallback(async () => {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST', headers: { 'X-Expense-Client': 'browser' },
+    });
+    if (!response.ok) throw new Error('Sign out failed. Please retry.');
+    expire();
+    synchronizeTabs();
+  }, [expire]);
   return (
-    <AuthContext.Provider value={{ token, isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, login, logout, expire }}>
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
-  return ctx;
 };

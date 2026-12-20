@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { api } from '../services/api';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   TrendingUp,
   DollarSign,
   Calendar,
-  AlertCircle,
   Sparkles,
   ArrowRight,
   Plus,
@@ -24,7 +24,6 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -32,31 +31,28 @@ import { DashboardSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { formatCurrency, formatDate, getCategoryColor } from '../utils/formatters';
 import { getAIAdvisorResponse } from '../services/mockAi';
-import { useToast } from '../components/ui/Toast';
+import { useToast } from '../components/ui/useToast';
 
-export const Dashboard = ({ expenses, deleteExpense, profile }) => {
+export const Dashboard = ({ expenses, deleteExpense, profile, loading }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const query = new URLSearchParams(location.search).get('q') || '';
+  const [expanded, setExpanded] = useState(false);
+  const matches = expenses.filter(exp => [exp.vendor, exp.category, exp.notes]
+    .some(field => field.toLowerCase().includes(query.toLowerCase())));
+  useEffect(() => {
+    if (location.hash === '#transactions') document.getElementById('transactions')?.scrollIntoView();
+  }, [location]);
   const toast = useToast();
-  const [loading, setLoading] = useState(true);
+
   
   // Chat Advisor Panel State
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState([
-    { role: 'assistant', text: `Hi ${profile.name.split(' ')[0]}! I've audited your transactions. Ask me anything about your spending habits, budgets, or saving strategies!` }
+    { role: 'assistant', text: `Hi ${profile.name.split(' ')[0]}! I can summarize this month’s transactions. Ask me anything about your spending habits, budgets, or saving strategies!` }
   ]);
   const [userInput, setUserInput] = useState('');
   const [aiTyping, setAiTyping] = useState(false);
-
-  // AI Smart Suggestion based on current expenses
-  const [aiSuggestion, setAiSuggestion] = useState('');
-
-  useEffect(() => {
-    // Simulate loading on page mount
-    const timer = setTimeout(() => {
-      setLoading(false);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Compute stats
   const totalSpent = expenses.reduce((sum, e) => sum + e.amount, 0);
@@ -64,43 +60,23 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
   // Current month spent
   const currentMonth = new Date().getMonth();
   const currentYear = new Date().getFullYear();
-  const currentMonthSpent = expenses
+  const monthlyExpenses = expenses
     .filter(e => {
-      const d = new Date(e.date);
+      const d = new Date(e.date + 'T00:00:00');
       return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-    })
-    .reduce((sum, e) => sum + e.amount, 0);
+    });
+  const currentMonthSpent = monthlyExpenses.reduce((sum, e) => sum + e.amount, 0);
 
   const budgetRemaining = Math.max(0, profile.budget - currentMonthSpent);
   const budgetUtilization = Math.min(100, Math.round((currentMonthSpent / profile.budget) * 100));
 
   // Generate dynamic dashboard insight
-  useEffect(() => {
-    if (expenses.length === 0) {
-      setAiSuggestion("Add some expenses so I can generate intelligent insights on your spending habits!");
-      return;
-    }
-
-    const categories = {};
-    expenses.forEach(e => {
-      categories[e.category] = (categories[e.category] || 0) + e.amount;
-    });
-
-    let topCat = '';
-    let topAmt = 0;
-    Object.entries(categories).forEach(([c, a]) => {
-      if (a > topAmt) {
-        topAmt = a;
-        topCat = c;
-      }
-    });
-
-    if (budgetUtilization > 85) {
-      setAiSuggestion(`🚨 Danger zone! You've used ${budgetUtilization}% of your monthly budget. Freeze all luxury spending, particularly in ${topCat} ($${topAmt.toFixed(2)} spent).`);
-    } else if (topCat) {
-      setAiSuggestion(`💡 AI Financial Tip: Your top spending category is **${topCat}** ($${topAmt.toFixed(2)}). Trimming this by just 15% next month will save you **${formatCurrency(topAmt * 0.15)}**!`);
-    }
-  }, [expenses, budgetUtilization]);
+  const byCategory = new Map();
+  monthlyExpenses.forEach(e => byCategory.set(e.category, (byCategory.get(e.category) || 0) + e.amount));
+  const [topCat, topAmt] = [...byCategory].sort((a, b) => b[1] - a[1])[0] || [];
+  const aiSuggestion = !topCat ? "No expenses this month yet."
+    : "Your largest category this month is " + topCat + " at " + formatCurrency(topAmt, profile.currency)
+      + ". You have used " + Math.round(currentMonthSpent / profile.budget * 100) + "% of your budget.";
 
   // Aggregate Category Chart Data
   const getCategoryData = () => {
@@ -109,7 +85,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
       categoryTotals[e.category] = (categoryTotals[e.category] || 0) + e.amount;
     });
 
-    const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#f43f5e', '#8b5cf6', '#64748b'];
+    const COLORS = ['#15947c', '#10b981', '#f59e0b', '#ec4899', '#f43f5e', '#8b5cf6', '#64748b'];
 
     return Object.entries(categoryTotals).map(([name, value], i) => ({
       name,
@@ -121,16 +97,19 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
   // Aggregate Daily Trend Data (Last 7 Days)
   const getDailyData = () => {
     const dailyTotals = {};
+    const yearByDay = {};
     // Seed last 7 days
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
+      const d = new Date();
+      d.setDate(d.getDate() - i);
       const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      yearByDay[dateStr] = d.getFullYear();
       dailyTotals[dateStr] = 0;
     }
 
     expenses.forEach(e => {
-      const dateStr = new Date(e.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      if (dateStr in dailyTotals) {
+      const dateStr = new Date(e.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      if (yearByDay[dateStr] === Number(e.date.slice(0, 4))) {
         dailyTotals[dateStr] += e.amount;
       }
     });
@@ -151,9 +130,9 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
     setAiTyping(true);
 
     try {
-      const response = await getAIAdvisorResponse(userMsg, expenses, profile.budget);
+      const response = await getAIAdvisorResponse(userMsg, monthlyExpenses, profile.budget, profile.currency);
       setChatMessages(prev => [...prev, { role: 'assistant', text: response }]);
-    } catch (err) {
+    } catch {
       setChatMessages(prev => [...prev, { role: 'assistant', text: "Sorry, I had trouble parsing that. Please try again." }]);
     } finally {
       setAiTyping(false);
@@ -174,22 +153,22 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h2 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight my-0">
-            Financial Dashboard
+            Spending overview
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Real-time analytics and predictive AI insights
+            Review your expenses and monthly budget.
           </p>
         </div>
         
         {/* Quick CTA Actions */}
-        <div className="flex items-center space-x-3.5">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             onClick={() => setIsChatOpen(true)}
             variant="outline"
             className="cursor-pointer font-semibold"
             icon={MessageSquare}
           >
-            Ask AI Advisor
+            Ask spending assistant
           </Button>
           <Button
             onClick={() => navigate('/receipts')}
@@ -211,7 +190,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         {/* Metric 1: Total Spent */}
         <Card className="glass-card">
           <CardContent className="p-6 flex items-center justify-between">
@@ -220,7 +199,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                 All-Time Expenses
               </span>
               <h3 className="text-2xl font-bold text-slate-800 dark:text-slate-100 leading-tight">
-                {formatCurrency(totalSpent)}
+                {formatCurrency(totalSpent, profile.currency)}
               </h3>
               <p className="text-xs text-slate-400 dark:text-slate-500">
                 Across {expenses.length} records
@@ -240,10 +219,10 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                 Monthly Spending
               </span>
               <h3 className="text-2xl font-bold text-slate-800 dark:text-slate-100 leading-tight">
-                {formatCurrency(currentMonthSpent)}
+                {formatCurrency(currentMonthSpent, profile.currency)}
               </h3>
               <p className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                Limit: {formatCurrency(profile.budget)}
+                Limit: {formatCurrency(profile.budget, profile.currency)}
               </p>
             </div>
             <div className="p-3 rounded-xl bg-blue-500/10 text-blue-500 dark:text-blue-400">
@@ -260,7 +239,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                 Budget Remaining
               </span>
               <h3 className="text-2xl font-bold text-slate-800 dark:text-slate-100 leading-tight">
-                {formatCurrency(budgetRemaining)}
+                {formatCurrency(budgetRemaining, profile.currency)}
               </h3>
               <p className="text-xs text-slate-400 dark:text-slate-500">
                 {budgetUtilization}% utilized so far
@@ -307,7 +286,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
           <BrainCircuit className="w-6 h-6 animate-pulse" />
         </div>
         <div className="flex-1 text-sm font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
-          <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-0.5">Smart AI Advisor Suggestion</div>
+          <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-0.5">Monthly summary</div>
           <p className="my-0 py-0">{aiSuggestion}</p>
         </div>
       </div>
@@ -335,23 +314,24 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
               <CardContent className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={dailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="date" stroke="var(--muted)" fontSize={11} tickLine={false} />
+                    <YAxis stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
                     <Tooltip
+                      itemStyle={{ color: 'var(--ink)' }}
                       contentStyle={{
-                        background: 'rgba(15, 23, 42, 0.9)',
-                        border: '1px solid rgba(255,255,255,0.1)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--line)',
                         borderRadius: '12px',
-                        color: '#fff',
+                        color: 'var(--ink)',
                         fontSize: '12px'
                       }}
                     />
                     <Line
                       type="monotone"
                       dataKey="amount"
-                      stroke="#6366f1"
+                      stroke="#15947c"
                       strokeWidth={3}
-                      dot={{ r: 4, strokeWidth: 1, fill: '#6366f1' }}
+                      dot={{ r: 4, strokeWidth: 1, fill: '#15947c' }}
                       activeDot={{ r: 6 }}
                     />
                   </LineChart>
@@ -386,12 +366,13 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                             ))}
                           </Pie>
                           <Tooltip
-                            formatter={(value) => [`$${value}`, 'Spent']}
+                            formatter={(value) => [formatCurrency(value, profile.currency), 'Spent']}
+                            itemStyle={{ color: 'var(--ink)' }}
                             contentStyle={{
-                              background: 'rgba(15, 23, 42, 0.9)',
-                              border: '1px solid rgba(255,255,255,0.1)',
+                              background: 'var(--surface)',
+                              border: '1px solid var(--line)',
                               borderRadius: '12px',
-                              color: '#fff',
+                              color: 'var(--ink)',
                               fontSize: '11px'
                             }}
                           />
@@ -405,7 +386,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                         <div key={i} className="flex items-center space-x-1.5 truncate">
                           <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }}></span>
                           <span className="text-slate-600 dark:text-slate-300 truncate">{item.name}</span>
-                          <span className="text-slate-400">(${item.value})</span>
+                          <span className="text-slate-400">({formatCurrency(item.value, profile.currency)})</span>
                         </div>
                       ))}
                     </div>
@@ -419,11 +400,15 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
           <Card className="glass-card">
             <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
               <div>
-                <CardTitle>Recent Register Transactions</CardTitle>
+                <div id="transactions"><CardTitle>Transactions</CardTitle></div>
                 <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
-                  Detailed ledger logs of spending activity.
+                  {query ? <button onClick={() => navigate('/dashboard')}>Clear search for “{query}” ({matches.length} results)</button> : matches.length + ' transactions'}
                 </p>
               </div>
+              <Button variant="outline" size="sm"
+                onClick={() => api.exportExpenses({ search: query }).catch(error => toast.error(error.message))}>
+                Export CSV
+              </Button>
               <Button
                 onClick={() => navigate('/add-expense')}
                 variant="outline"
@@ -447,7 +432,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/20">
-                    {expenses.slice(0, 5).map((exp) => (
+                    {(expanded || query ? matches : matches.slice(0, 5)).map((exp) => (
                       <tr
                         key={exp.id}
                         className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors duration-150 text-slate-700 dark:text-slate-300 font-medium group"
@@ -473,13 +458,18 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                           {formatDate(exp.date)}
                         </td>
                         <td className="px-6 py-4.5 font-bold text-slate-900 dark:text-slate-100">
-                          {formatCurrency(exp.amount)}
+                          {formatCurrency(exp.amount, profile.currency)}
                         </td>
                         <td className="px-6 py-4.5 text-right pr-8">
                           <button
-                            onClick={() => {
-                              deleteExpense(exp.id);
-                              toast.success("Expense successfully deleted.");
+                            onClick={async () => {
+                              if (!window.confirm("Delete this expense?")) return;
+                              try {
+                                await deleteExpense(exp.id);
+                                toast.success("Expense deleted.");
+                              } catch (error) {
+                                toast.error(error.message);
+                              }
                             }}
                             className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50/50 dark:hover:bg-red-500/15 rounded-lg active:scale-90 transition-all duration-150 cursor-pointer inline-flex items-center justify-center"
                             title="Delete transaction record"
@@ -493,13 +483,13 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                 </table>
               </div>
               
-              {expenses.length > 5 && (
+              {!query && matches.length > 5 && (
                 <div className="px-6 py-4 border-t border-slate-100/50 dark:border-slate-800/20 text-center">
                   <button
-                    onClick={() => navigate('/analytics')}
+                    onClick={() => setExpanded(!expanded)}
                     className="text-xs font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 inline-flex items-center cursor-pointer hover:underline"
                   >
-                    View All Transaction Logs <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                    {expanded ? "Show recent" : "View all transactions"} <ArrowRight className="w-3.5 h-3.5 ml-1" />
                   </button>
                 </div>
               )}
@@ -525,7 +515,7 @@ export const Dashboard = ({ expenses, deleteExpense, profile }) => {
                   <BrainCircuit className="w-4.5 h-4.5 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 leading-none">AI Advisor Assistant</h3>
+                  <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 leading-none">Spending assistant</h3>
                   <span className="text-[10px] text-emerald-500 font-semibold tracking-wider uppercase block mt-1">Online & Auditing</span>
                 </div>
               </div>

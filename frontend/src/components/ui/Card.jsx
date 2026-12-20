@@ -1,4 +1,3 @@
-import React from 'react';
 
 export const Card = ({
   children,
@@ -6,6 +5,7 @@ export const Card = ({
   onClick,
   glass = true,
   glow = false,
+  ...props
 }) => {
   const baseStyle = 'rounded-2xl transition-all duration-300';
   
@@ -23,6 +23,7 @@ export const Card = ({
 
   return (
     <div
+      {...props}
       onClick={onClick}
       className={`${baseStyle} ${glassStyle} ${glowStyle} ${clickableStyle} ${className}`}
     >

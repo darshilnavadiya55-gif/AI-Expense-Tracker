@@ -103,14 +103,14 @@ PORT=8000
 HOST=127.0.0.1
 
 # Database (Replace with your Atlas string)
-MONGODB_URL=mongodb+srv://<user>:<password>@cluster.mongodb.net/expense_tracker?retryWrites=true&w=majority
+MONGODB_URL=mongodb://localhost:27017/expense_tracker
 
 # Security
-JWT_SECRET_KEY=94c1e457f5c53151ec501726a31c51016834162e21bb7fb54f15ab9c34f78de2
+JWT_SECRET_KEY=
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
 
 # LLM Integrations (Provide at least one)
-GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_API_KEY=
 OPENAI_API_KEY=
 ```
 

@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -46,7 +47,7 @@ async def get_expenses(
     category: Optional[str] = Query(None, description="Filter by category"),
     start_date: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Filter by start date (YYYY-MM-DD)"),
     end_date: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Filter by end date (YYYY-MM-DD)"),
-    search: Optional[str] = Query(None, description="Search merchant, category, or description"),
+    search: Optional[str] = Query(None, max_length=150, description="Search merchant, category, or description"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(10, ge=1, le=100, description="Items per page"),
     current_user: dict = Depends(get_current_user)
@@ -76,9 +77,9 @@ async def get_expenses(
         
     if search:
         query["$or"] = [
-            {"merchant": {"$regex": search, "$options": "i"}},
-            {"category": {"$regex": search, "$options": "i"}},
-            {"description": {"$regex": search, "$options": "i"}}
+            {"merchant": {"$regex": re.escape(search), "$options": "i"}},
+            {"category": {"$regex": re.escape(search), "$options": "i"}},
+            {"description": {"$regex": re.escape(search), "$options": "i"}}
         ]
         
     # Pagination skip
@@ -87,7 +88,7 @@ async def get_expenses(
     # Run total count and fetch records in parallel
     total = await db.db.expenses.count_documents(query)
     
-    cursor = db.db.expenses.find(query).sort("expense_date", -1).skip(skip).limit(limit)
+    cursor = db.db.expenses.find(query).sort([("expense_date", -1), ("_id", -1)]).skip(skip).limit(limit)
     expenses_docs = await cursor.to_list(length=limit)
     
     # Calculate pages
@@ -131,21 +132,26 @@ async def export_expenses(
         query["expense_date"] = date_query
     if search:
         query["$or"] = [
-            {"merchant": {"$regex": search, "$options": "i"}},
-            {"category": {"$regex": search, "$options": "i"}},
-            {"description": {"$regex": search, "$options": "i"}}
+            {"merchant": {"$regex": re.escape(search), "$options": "i"}},
+            {"category": {"$regex": re.escape(search), "$options": "i"}},
+            {"description": {"$regex": re.escape(search), "$options": "i"}}
         ]
         
-    cursor = db.db.expenses.find(query).sort("expense_date", -1)
-    expenses_docs = await cursor.to_list(length=10000) # Fetch up to 10k records for export
-    
-    serialized_expenses = serialize_list(expenses_docs)
-    csv_buffer = generate_expenses_csv(serialized_expenses)
-    
-    filename = f"expenses_export_{current_user['name'].replace(' ', '_').lower()}.csv"
+    cursor = db.db.expenses.find(query).sort([("expense_date", -1), ("_id", -1)])
+    async def export_rows():
+        try:
+            yield generate_expenses_csv([]).getvalue()
+            while batch := await cursor.to_list(length=100):
+                output = generate_expenses_csv(serialize_list(batch))
+                output.readline()  # header already emitted
+                yield output.read()
+        finally:
+            await cursor.close()
+
+    filename = "expenses_export.csv"
     
     return StreamingResponse(
-        csv_buffer,
+        export_rows(),
         media_type="text/csv",
         headers={
             "Content-Disposition": f"attachment; filename={filename}"
@@ -218,11 +224,11 @@ async def update_expense(expense_id: str, expense_update: ExpenseUpdate, current
         return serialize_doc(expense)
         
     await db.db.expenses.update_one(
-        {"_id": ObjectId(expense_id)},
+        {"_id": ObjectId(expense_id), "user_id": current_user["id"]},
         {"$set": update_data}
     )
     
-    updated_doc = await db.db.expenses.find_one({"_id": ObjectId(expense_id)})
+    updated_doc = await db.db.expenses.find_one({"_id": ObjectId(expense_id), "user_id": current_user["id"]})
     return serialize_doc(updated_doc)
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -255,7 +261,7 @@ async def delete_expense(expense_id: str, current_user: dict = Depends(get_curre
         )
         
     # Delete expense
-    await db.db.expenses.delete_one({"_id": ObjectId(expense_id)})
+    await db.db.expenses.delete_one({"_id": ObjectId(expense_id), "user_id": current_user["id"]})
     
     # Clean up associated receipt document from DB (if exists)
     await db.db.receipts.delete_one({"expense_id": expense_id})

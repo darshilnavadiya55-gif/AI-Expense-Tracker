@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sun, Moon, Bell, Search, LogOut } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useToast } from './ui/useToast';
+import { useAuth } from '../context/useAuth';
 
-export const Navbar = ({ profile, updateProfile }) => {
+export const Navbar = ({ profile, updateProfile, expenses }) => {
+  const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const { logout } = useAuth();
@@ -12,33 +14,40 @@ export const Navbar = ({ profile, updateProfile }) => {
   const getPageTitle = () => {
     switch (location.pathname) {
       case '/dashboard':
-        return 'Fintech Dashboard';
+        return 'Dashboard';
       case '/add-expense':
         return 'Record Expense';
       case '/receipts':
         return 'AI Receipt Scanner';
       case '/analytics':
-        return 'Spending Intelligence';
+        return 'Analytics';
       case '/profile':
-        return 'Profile Preferences';
+        return 'My profile';
       default:
         return 'AI Expense Tracker';
     }
   };
 
   const toggleDarkMode = () => {
-    updateProfile({ darkMode: !profile.darkMode });
+    updateProfile({ darkMode: !profile.darkMode }).catch(error => toast.error(error.message));
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      toast.error('Could not sign out. Please retry.');
+      return;
+    }
     navigate('/login', { replace: true });
   };
 
+  const now = new Date();
+  const month = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0')].join('-');
+  const spent = expenses.filter(e => e.date.startsWith(month)).reduce((sum, e) => sum + e.amount, 0);
   const notifications = [
-    { id: 1, text: "💡 AI Insight: You are spending 15% less than last month!" },
-    { id: 2, text: "🚨 Budget Alert: Bills category is at 85% limit." },
-    { id: 3, text: "✨ Receipt Scanned: Whole Foods receipt processed successfully." }
+    { id: 1, text: "Monthly budget used: " + Math.round(spent / profile.budget * 100) + "%" },
+    { id: 2, text: expenses.length + " transactions recorded" },
   ];
 
   return (
@@ -57,10 +66,15 @@ export const Navbar = ({ profile, updateProfile }) => {
       {/* Action block */}
       <div className="flex items-center space-x-4">
         {/* Modern Search */}
-        <div className="relative hidden md:block w-64">
+        <div className="relative hidden lg:block w-56">
           <input
             type="text"
-            placeholder="Search transactions..."
+            placeholder="Search transactions (Enter)"
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                navigate('/dashboard?q=' + encodeURIComponent(event.currentTarget.value.trim()) + '#transactions');
+              }
+            }}
             className="w-full bg-slate-100/60 dark:bg-slate-900/30 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 border border-slate-200/40 dark:border-slate-800/40 focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/10 focus:outline-none rounded-xl py-2 pl-10 pr-4 text-xs transition-all duration-200"
           />
           <Search className="absolute left-3.5 top-2.5 w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -70,6 +84,7 @@ export const Navbar = ({ profile, updateProfile }) => {
         <button
           onClick={toggleDarkMode}
           className="p-2 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 rounded-xl hover:bg-slate-100/50 dark:hover:bg-slate-800/40 transition-all duration-200 cursor-pointer active:scale-90"
+          aria-label={profile.darkMode ? 'Use light mode' : 'Use dark mode'}
           title="Toggle Dark/Light Mode"
         >
           {profile.darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
@@ -78,6 +93,7 @@ export const Navbar = ({ profile, updateProfile }) => {
         {/* Notifications Button */}
         <div className="relative">
           <button
+            aria-label="Budget notifications"
             onClick={() => setShowNotifications(!showNotifications)}
             className="p-2 text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 rounded-xl hover:bg-slate-100/50 dark:hover:bg-slate-800/40 transition-all duration-200 relative cursor-pointer active:scale-90"
           >
@@ -89,7 +105,7 @@ export const Navbar = ({ profile, updateProfile }) => {
             <div className="absolute right-0 mt-3 w-80 glass-card rounded-2xl shadow-xl overflow-hidden z-50 border border-slate-200/60 dark:border-slate-800/60 animate-slide-in">
               <div className="px-4 py-3 border-b border-slate-200/40 dark:border-slate-800/30 flex items-center justify-between">
                 <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">Alerts & Insights</span>
-                <span className="bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 text-[10px] px-2 py-0.5 rounded-full font-bold">New</span>
+                <span className="bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 text-[10px] px-2 py-0.5 rounded-full font-bold">Summary</span>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800/40">
                 {notifications.map((notif) => (

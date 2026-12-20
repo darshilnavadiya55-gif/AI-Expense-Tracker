@@ -26,7 +26,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
         except Exception as e:
             process_time_ms = (time.time() - start_time) * 1000
-            logger.error(f"Request failed: {method} {path} - Error: {e} (Duration: {process_time_ms:.2f}ms)")
+            logger.error(f"Request failed: {method} {path} - Error: {type(e).__name__} (Duration: {process_time_ms:.2f}ms)")
             raise e
             
         process_time_ms = (time.time() - start_time) * 1000

@@ -2,6 +2,12 @@ import io
 import csv
 from typing import List
 
+def csv_text(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def generate_expenses_csv(expenses: List[dict]) -> io.StringIO:
     """
     Takes a list of expense dicts and generates an in-memory CSV file.
@@ -27,11 +33,11 @@ def generate_expenses_csv(expenses: List[dict]) -> io.StringIO:
         writer.writerow([
             expense.get("id", ""),
             expense.get("expense_date", ""),
-            expense.get("merchant", ""),
+            csv_text(expense.get("merchant", "")),
             expense.get("amount", 0.0),
-            expense.get("category", ""),
-            expense.get("payment_method", ""),
-            expense.get("description", ""),
+            csv_text(expense.get("category", "")),
+            csv_text(expense.get("payment_method", "")),
+            csv_text(expense.get("description", "")),
             expense.get("created_at", "")
         ])
         

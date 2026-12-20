@@ -1,16 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   TrendingUp,
   Award,
-  AlertTriangle,
   BrainCircuit,
-  Calendar,
-  Sparkles,
   BarChart3,
-  Search,
   Filter,
   CheckCircle,
-  HelpCircle
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -26,7 +21,7 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Select } from '../components/ui/Input';
-import { formatCurrency, getCategoryColor } from '../utils/formatters';
+import { formatCurrency } from '../utils/formatters';
 
 export const Analytics = ({ expenses, profile }) => {
   const [filterCategory, setFilterCategory] = useState('All');
@@ -65,13 +60,14 @@ export const Analytics = ({ expenses, profile }) => {
     // Seed last 6 months
     for (let i = 5; i >= 0; i--) {
       const d = new Date();
+      d.setDate(1);
       d.setMonth(d.getMonth() - i);
       const label = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().slice(-2)}`;
       monthlyTotals[label] = { label, amount: 0, count: 0 };
     }
 
-    expenses.forEach(e => {
-      const d = new Date(e.date);
+    filteredExpenses.forEach(e => {
+      const d = new Date(e.date + 'T00:00:00');
       const label = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().slice(-2)}`;
       if (label in monthlyTotals) {
         monthlyTotals[label].amount += e.amount;
@@ -110,8 +106,8 @@ export const Analytics = ({ expenses, profile }) => {
       confidence: activeMonths.length >= 3 ? 'High' : 'Moderate',
       factors: [
         `High concentration of historical outlays in **${highestCategory}** (${Math.round((highestAmount / (totalSpent || 1)) * 100)}% of total).`,
-        `Consistent recurring billing items identified in the Bills & Utilities bracket.`,
-        `Recent spike in Food & Dining outlays today.`
+        "Average spending across active months, plus 5%.",
+        "The range extends 12% above and below this estimate."
       ]
     };
   };
@@ -127,10 +123,10 @@ export const Analytics = ({ expenses, profile }) => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight my-0">
-            Spending Intelligence
+            Spending trends
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Advanced visualization, predictive forecasting, and category audits
+            Compare categories and see how spending changes over time.
           </p>
         </div>
         
@@ -148,7 +144,7 @@ export const Analytics = ({ expenses, profile }) => {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Metric 1: Total outlay */}
         <Card className="glass-card">
@@ -158,7 +154,7 @@ export const Analytics = ({ expenses, profile }) => {
             </div>
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Scope Total Outlay</span>
-              <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">{formatCurrency(totalSpent)}</h3>
+              <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">{formatCurrency(totalSpent, profile.currency)}</h3>
               <span className="text-[10px] text-slate-500 mt-0.5 block">{filteredExpenses.length} transactions match</span>
             </div>
           </CardContent>
@@ -172,7 +168,7 @@ export const Analytics = ({ expenses, profile }) => {
             </div>
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Average Ticket Size</span>
-              <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">{formatCurrency(averageSpent)}</h3>
+              <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">{formatCurrency(averageSpent, profile.currency)}</h3>
               <span className="text-[10px] text-slate-500 mt-0.5 block">Per recorded ledger entry</span>
             </div>
           </CardContent>
@@ -189,7 +185,7 @@ export const Analytics = ({ expenses, profile }) => {
               <h3 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 truncate max-w-[160px]">
                 {highestCategory}
               </h3>
-              <span className="text-[10px] text-slate-500 mt-0.5 block">{formatCurrency(highestAmount)} spent</span>
+              <span className="text-[10px] text-slate-500 mt-0.5 block">{formatCurrency(highestAmount, profile.currency)} spent</span>
             </div>
           </CardContent>
         </Card>
@@ -209,23 +205,24 @@ export const Analytics = ({ expenses, profile }) => {
               <AreaChart data={monthlyTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorAmt" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#15947c" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#15947c" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.15} />
-                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} tickLine={false} />
+                <YAxis stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
+                  itemStyle={{ color: 'var(--ink)' }}
                   contentStyle={{
-                    background: 'rgba(15, 23, 42, 0.9)',
-                    border: '1px solid rgba(255,255,255,0.1)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--line)',
                     borderRadius: '12px',
-                    color: '#fff',
+                    color: 'var(--ink)',
                     fontSize: '11px'
                   }}
                 />
-                <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorAmt)" />
+                <Area type="monotone" dataKey="amount" stroke="#15947c" strokeWidth={3} fillOpacity={1} fill="url(#colorAmt)" />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
@@ -245,19 +242,20 @@ export const Analytics = ({ expenses, profile }) => {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={categoryComparisonData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.15} />
-                  <XAxis dataKey="category" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="category" stroke="var(--muted)" fontSize={11} tickLine={false} />
+                  <YAxis stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
                   <Tooltip
+                    itemStyle={{ color: 'var(--ink)' }}
                     contentStyle={{
-                      background: 'rgba(15, 23, 42, 0.9)',
-                      border: '1px solid rgba(255,255,255,0.1)',
+                      background: 'var(--surface)',
+                      border: '1px solid var(--line)',
                       borderRadius: '12px',
-                      color: '#fff',
+                      color: 'var(--ink)',
                       fontSize: '11px'
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: '11px', marginTop: '10px' }} />
-                  <Bar dataKey="amount" fill="#6366f1" radius={[4, 4, 0, 0]} name="Actual Spend" />
+                  <Bar dataKey="amount" fill="#15947c" radius={[4, 4, 0, 0]} name="Actual Spend" />
                   <Bar dataKey="average" fill="#10b981" radius={[4, 4, 0, 0]} name="Average Allocation" />
                 </BarChart>
               </ResponsiveContainer>
@@ -273,10 +271,10 @@ export const Analytics = ({ expenses, profile }) => {
         <CardHeader className="border-b border-slate-200/40 dark:border-slate-800/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <CardTitle className="flex items-center space-x-2.5">
             <BrainCircuit className="w-5 h-5 text-indigo-500 animate-pulse" />
-            <span>AI Predictive Spend Forecast (Next Billing Month)</span>
+            <span>Next month spending estimate</span>
           </CardTitle>
           <span className="bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-            Confidence: {forecastDetails.confidence}
+            Based on recent activity
           </span>
         </CardHeader>
         <CardContent className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -286,17 +284,17 @@ export const Analytics = ({ expenses, profile }) => {
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Projected Total Charge</span>
               <h2 className="text-3xl font-extrabold text-slate-800 dark:text-white mt-1 leading-none">
-                {formatCurrency(forecastDetails.forecast)}
+                {formatCurrency(forecastDetails.forecast, profile.currency)}
               </h2>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs font-semibold">
               <div className="bg-slate-100/50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/20">
                 <span className="text-[10px] text-slate-400 block mb-0.5">Lower Cap</span>
-                <span className="text-slate-700 dark:text-slate-300 font-bold">{formatCurrency(forecastDetails.lowerBound)}</span>
+                <span className="text-slate-700 dark:text-slate-300 font-bold">{formatCurrency(forecastDetails.lowerBound, profile.currency)}</span>
               </div>
               <div className="bg-slate-100/50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/20">
                 <span className="text-[10px] text-slate-400 block mb-0.5">Upper Cap</span>
-                <span className="text-slate-700 dark:text-slate-300 font-bold">{formatCurrency(forecastDetails.upperBound)}</span>
+                <span className="text-slate-700 dark:text-slate-300 font-bold">{formatCurrency(forecastDetails.upperBound, profile.currency)}</span>
               </div>
             </div>
           </div>

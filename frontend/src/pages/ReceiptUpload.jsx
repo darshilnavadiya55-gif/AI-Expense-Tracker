@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UploadCloud, FileText, Check, AlertCircle, RefreshCw, Cpu, BrainCircuit } from 'lucide-react';
+import { UploadCloud, Check, RefreshCw, Cpu, BrainCircuit } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { useToast } from '../components/ui/Toast';
-import { formatCurrency, getCategoryColor } from '../utils/formatters';
+import { useToast } from '../components/ui/useToast';
+import { Input, Select } from '../components/ui/Input';
 import { api } from '../services/api';
 
-export const ReceiptUpload = ({ addExpense }) => {
+export const ReceiptUpload = ({ addExpense, currency }) => {
   const navigate = useNavigate();
   const toast = useToast();
 
   const [dragActive, setDragActive] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   
   // Scanning state machine
@@ -21,12 +20,6 @@ export const ReceiptUpload = ({ addExpense }) => {
   const [parsedData, setParsedData] = useState(null);
   const [rawOcrText, setRawOcrText] = useState('');
 
-  // Sample files that user can click to instantly parse (increases demo value!)
-  const sampleReceipts = [
-    { name: 'starbucks_latte.png', label: 'Starbucks Coffee Receipt' },
-    { name: 'uber_invoice.png', label: 'Uber Ride Receipt' },
-    { name: 'amazon_mouse.png', label: 'Amazon Shopping Receipt' }
-  ];
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -55,7 +48,6 @@ export const ReceiptUpload = ({ addExpense }) => {
   };
 
   const processFile = async (file) => {
-    setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
     
     setScanStatus('uploading');
@@ -69,17 +61,18 @@ export const ReceiptUpload = ({ addExpense }) => {
       setScanStatus('completed');
       setParsedData({
         vendor: data.parsed_data.merchant,
-        amount: data.parsed_data.amount,
+        amount: data.parsed_data.amount ?? '',
         category: data.parsed_data.category,
         date: data.parsed_data.date,
         notes: data.parsed_data.description || "Uploaded receipt ledger entry",
-        items: [
-          { name: "Auto-Scanned Total", price: data.parsed_data.amount }
-        ]
       });
       
       setRawOcrText(data.receipt.extracted_text);
-      toast.success("AI scanned and ledgered receipt successfully!");
+      if (data.parsed_data.amount == null) {
+        toast.warning("Enter the receipt total before saving.");
+      } else {
+        toast.success("Review the scan before saving.");
+      }
     } catch (error) {
       console.error(error);
       toast.error(error.message || "Scanning failed. Please try again.");
@@ -87,35 +80,36 @@ export const ReceiptUpload = ({ addExpense }) => {
     }
   };
 
-  const handleSampleClick = async (sample) => {
-    // Generate a simulated file object based on name to test the live API fallback
-    const mockBlob = new Blob(["Simulating file upload"], { type: "image/png" });
-    const mockFile = new File([mockBlob], sample.name, { type: "image/png" });
-    
-    setSelectedFile({ name: sample.name, size: 245000 });
-    
-    // Set a matching mock image URL from Unsplash for visual stunningness
-    let mockImg = "https://images.unsplash.com/photo-1554415707-6e8cfc93fe23?auto=format&fit=crop&q=80&w=600";
-    if (sample.name.includes("amazon")) {
-      mockImg = "https://images.unsplash.com/photo-1563013544-824ae1d704d3?auto=format&fit=crop&q=80&w=600";
-    } else if (sample.name.includes("uber")) {
-      mockImg = "https://images.unsplash.com/photo-1527018601619-a508a2be00cd?auto=format&fit=crop&q=80&w=600";
+
+  const [saving, setSaving] = useState(false);
+  const confirmParsedExpense = async () => {
+    if (saving) return;
+    if (!parsedData.vendor.trim() || !parsedData.date || !(Number(parsedData.amount) > 0)) {
+      toast.error('Check the merchant, date and amount.');
+      return;
     }
-    
-    setPreviewUrl(mockImg);
-    await processFile(mockFile);
+    setSaving(true);
+    try {
+      await addExpense(parsedData);
+      toast.success('Expense saved');
+      navigate('/dashboard');
+    } catch (error) {
+      toast.error(error.message || 'Could not save expense');
+      setSaving(false);
+    }
   };
 
-  const confirmParsedExpense = () => {
-    // The expense is ALREADY saved in the backend by our upload endpoint!
-    // Simply toast and navigate back to the dashboard to refresh
-    toast.success(`Expense from ${parsedData.vendor} has been ledgered!`);
-    navigate('/dashboard');
+  React.useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  const changeField = field => event => {
+    const value = event.target.value;
+    setParsedData(previous => ({ ...previous, [field]: value }));
   };
 
   const resetScanner = () => {
     setScanStatus('idle');
-    setSelectedFile(null);
     setPreviewUrl(null);
     setParsedData(null);
     setRawOcrText('');
@@ -128,12 +122,12 @@ export const ReceiptUpload = ({ addExpense }) => {
           AI Receipt Scanner
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 font-medium">
-          Upload receipt image to automatically extract and ledger items using advanced OCR
+          Scan a receipt and review the details before saving.
         </p>
       </div>
 
       {scanStatus === 'idle' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Main Upload Dropzone */}
           <div className="lg:col-span-2">
             <Card
@@ -151,7 +145,7 @@ export const ReceiptUpload = ({ addExpense }) => {
                 type="file"
                 id="file-upload"
                 multiple={false}
-                accept="image/*"
+                accept="image/jpeg,image/png"
                 className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                 onChange={handleFileChange}
               />
@@ -165,47 +159,19 @@ export const ReceiptUpload = ({ addExpense }) => {
                     Drag and drop your receipt image here
                   </p>
                   <p className="text-xs text-slate-400 dark:text-slate-500 mt-1.5 font-medium">
-                    Supports PNG, JPG, or PDF up to 10MB
+                    Supports PNG or JPG up to 5 MB and 16 megapixels
                   </p>
                 </div>
                 
                 <span className="text-xs text-slate-400 font-semibold uppercase tracking-widest">— OR —</span>
                 
                 <Button variant="primary" size="sm" className="relative z-20 pointer-events-none">
-                  Select Local File
+                  Choose image
                 </Button>
               </div>
             </Card>
           </div>
 
-          {/* Quick Demo Preloads */}
-          <div className="space-y-6">
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Cpu className="w-4.5 h-4.5 text-indigo-500" />
-                  <span>Try Demo Receipts</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-xs text-slate-400 leading-relaxed font-medium">
-                  Click a sample bill below to experience the real-time AI layout recognition and scan processing immediately!
-                </p>
-                <div className="space-y-2.5">
-                  {sampleReceipts.map((sample) => (
-                    <button
-                      key={sample.name}
-                      onClick={() => handleSampleClick(sample)}
-                      className="w-full text-left p-3.5 rounded-xl border border-slate-200/50 dark:border-slate-800/40 bg-white/20 dark:bg-slate-900/10 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:border-indigo-500 dark:hover:border-indigo-500 cursor-pointer active:scale-98 transition-all duration-200 flex items-center space-x-3 group"
-                    >
-                      <FileText className="w-4 h-4 text-slate-400 group-hover:text-indigo-500" />
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">{sample.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
         </div>
       ) : (
         /* Progress & OCR Panel Display */
@@ -245,7 +211,7 @@ export const ReceiptUpload = ({ addExpense }) => {
                 <div className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center p-6 text-center space-y-4">
                   <div className="w-full max-w-xs space-y-2">
                     <div className="flex justify-between text-xs text-white font-bold">
-                      <span>Uploading to Sandbox...</span>
+                      <span>Reading receipt…</span>
                       <span>{uploadProgress}%</span>
                     </div>
                     <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
@@ -260,7 +226,7 @@ export const ReceiptUpload = ({ addExpense }) => {
                 <div className="absolute inset-x-0 bottom-6 flex justify-center">
                   <div className="bg-indigo-600/90 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-lg flex items-center space-x-2 animate-pulse border border-indigo-400/20">
                     <BrainCircuit className="w-4 h-4 animate-spin" />
-                    <span>AI Layout Extraction in progress...</span>
+                    <span>Reading receipt...</span>
                   </div>
                 </div>
               )}
@@ -277,10 +243,10 @@ export const ReceiptUpload = ({ addExpense }) => {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-800 dark:text-slate-200">
-                    AI Structuring Awaiting Media
+                    Waiting for a receipt
                   </h3>
                   <p className="text-xs text-slate-400 leading-relaxed max-w-xs mt-1">
-                    Once the document upload finishes, our neural models will map individual line items here in real-time.
+                    Review the merchant, date and total before saving.
                   </p>
                 </div>
               </Card>
@@ -296,56 +262,36 @@ export const ReceiptUpload = ({ addExpense }) => {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-5 p-6">
-                    <div className="grid grid-cols-2 gap-4 text-xs font-medium">
-                      <div>
-                        <span className="text-slate-400 block mb-0.5">Merchant</span>
-                        <span className="text-slate-800 dark:text-slate-200 font-bold text-sm">{parsedData.vendor}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block mb-0.5">Category</span>
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border inline-block mt-0.5 ${getCategoryColor(parsedData.category)}`}>
-                          {parsedData.category}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block mb-0.5">Parsed Date</span>
-                        <span className="text-slate-800 dark:text-slate-200 font-semibold">{parsedData.date}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block mb-0.5">Total Charge</span>
-                        <span className="text-slate-900 dark:text-white font-extrabold text-base">{formatCurrency(parsedData.amount)}</span>
-                      </div>
-                    </div>
-
-                    {/* Extracted Line Items list */}
-                    <div className="border-t border-slate-200/40 dark:border-slate-800/20 pt-4 space-y-2">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Receipt Ledger Items</span>
-                      <div className="max-h-36 overflow-y-auto space-y-1.5 pr-2">
-                        {parsedData.items?.map((item, idx) => (
-                          <div key={idx} className="flex justify-between text-xs py-1 hover:bg-slate-500/5 px-2 rounded-lg">
-                            <span className="text-slate-600 dark:text-slate-300 font-semibold truncate max-w-xs">{item.name}</span>
-                            <span className="text-slate-900 dark:text-white font-bold">{formatCurrency(item.price)}</span>
-                          </div>
-                        ))}
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Input label="Merchant" id="merchant" value={parsedData.vendor}
+                        onChange={changeField('vendor')} />
+                      <Select label="Category" id="category" value={parsedData.category}
+                        onChange={changeField('category')}
+                        options={[...new Set(['Food', 'Bills', 'Shopping', 'Transport', 'Health', 'Entertainment', 'Others', parsedData.category])]
+                          .map(value => ({ value, label: value }))} />
+                      <Input label="Date" id="date" type="date" value={parsedData.date}
+                        onChange={changeField('date')} />
+                      <Input label={'Total (' + currency + ')'} id="amount" type="number" min="0.01"
+                        error={parsedData.amount === '' ? 'Enter the total shown on the receipt.' : ''}
+                        step="0.01" value={parsedData.amount} onChange={changeField('amount')} />
                     </div>
 
                     {/* Save CTA */}
                     <div className="pt-2 flex items-center space-x-3">
                       <Button
-                        onClick={resetScanner}
+                        disabled={saving} onClick={resetScanner}
                         variant="outline"
                         className="flex-1 cursor-pointer font-semibold"
                       >
                         Reset / Cancel
                       </Button>
                       <Button
-                        onClick={confirmParsedExpense}
+                        disabled={saving || !(Number(parsedData.amount) > 0)} onClick={confirmParsedExpense}
                         variant="primary"
                         className="flex-1 cursor-pointer font-semibold"
                         icon={Check}
                       >
-                        Ledger Expense
+                        Save expense
                       </Button>
                     </div>
                   </CardContent>

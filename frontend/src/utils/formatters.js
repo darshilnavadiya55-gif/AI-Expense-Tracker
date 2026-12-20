@@ -1,10 +1,10 @@
 /**
  * Format a number as currency (USD).
  */
-export const formatCurrency = (amount) => {
+export const formatCurrency = (amount, currency = "USD") => {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency,
   }).format(amount);
 };
 
@@ -13,7 +13,7 @@ export const formatCurrency = (amount) => {
  */
 export const formatDate = (dateString) => {
   if (!dateString) return '';
-  const date = new Date(dateString);
+  const date = new Date(dateString.length === 10 ? dateString + 'T00:00:00' : dateString);
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

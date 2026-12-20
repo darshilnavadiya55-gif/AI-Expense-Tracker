@@ -1,20 +1,20 @@
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, DollarSign, Tag, ShieldAlert, ArrowLeft, Send } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
+import { Calendar, Tag, ArrowLeft, Send } from 'lucide-react';
+import { Card, CardContent } from '../components/ui/Card';
 import { Input, Select } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
-import { useToast } from '../components/ui/Toast';
+import { useToast } from '../components/ui/useToast';
 
-export const AddExpense = ({ addExpense }) => {
+export const AddExpense = ({ addExpense, currency }) => {
   const navigate = useNavigate();
   const toast = useToast();
   
   const [amount, setAmount] = useState('');
   const [vendor, setVendor] = useState('');
   const [category, setCategory] = useState('Food');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]);
   const [paymentMethod, setPaymentMethod] = useState('Credit Card');
   const [notes, setNotes] = useState('');
   
@@ -92,7 +92,7 @@ export const AddExpense = ({ addExpense }) => {
             Record New Expense
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Manually ledger structured transaction logs.
+            Enter the purchase details below.
           </p>
         </div>
       </div>
@@ -105,7 +105,7 @@ export const AddExpense = ({ addExpense }) => {
             <div className="flex flex-col items-center justify-center space-y-2 border-b border-slate-150/50 dark:border-slate-800/40 pb-6 mb-6">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Transaction Amount</span>
               <div className="relative flex items-center justify-center max-w-xs">
-                <span className="absolute left-3 text-3xl font-extrabold text-slate-400">$</span>
+                <span className="absolute left-3 text-3xl font-extrabold text-slate-400">{currency}</span>
                 <input
                   type="number"
                   step="0.01"

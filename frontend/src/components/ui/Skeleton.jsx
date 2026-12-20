@@ -1,4 +1,3 @@
-import React from 'react';
 
 export const Skeleton = ({ className = '', variant = 'rect' }) => {
   const baseStyle = 'animate-pulse bg-slate-200 dark:bg-slate-800/60';

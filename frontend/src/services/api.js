@@ -10,19 +10,16 @@
 
 const API_URL = '/api';
 
-/** Build request headers, injecting the JWT if present. */
+// The browser sends its HttpOnly cookie only to the API.
 const getHeaders = (isFormData = false) => {
-  const token = localStorage.getItem('token');
-  const headers = {};
+  const headers = { 'X-Expense-Client': 'browser' };
   if (!isFormData) headers['Content-Type'] = 'application/json';
-  if (token) headers['Authorization'] = `Bearer ${token}`;
   return headers;
 };
 
 /** Handle non-204 responses, throwing structured errors. */
 const handleResponse = async (res) => {
-  if (res.status === 401) {
-    localStorage.removeItem('token');
+  if (res.status === 401 && !res.url.endsWith('/auth/login')) {
     // Soft redirect — AuthContext / ProtectedRoute will handle the UI redirect
     window.dispatchEvent(new Event('auth:logout'));
     throw new Error('Session expired. Please log in again.');
@@ -30,6 +27,7 @@ const handleResponse = async (res) => {
   if (res.status === 204) return null; // No Content (DELETE success)
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    if (Array.isArray(err.detail)) throw new Error(err.detail.map(e => e.msg).join(", "));
     throw new Error(err.detail || `Request failed (${res.status})`);
   }
   return res.json();
@@ -55,19 +53,19 @@ export const api = {
   register: async (name, email, password) => {
     const res = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',
-      headers: getHeaders(),
+      headers: { ...getHeaders(), 'X-Remember': 'yes' },
       body: JSON.stringify({ name, email, password }),
     });
-    return handleResponse(res); // returns { access_token, token_type }
+    return handleResponse(res);
   },
 
-  login: async (email, password) => {
+  login: async (email, password, remember) => {
     const res = await fetch(`${API_URL}/auth/login`, {
       method: 'POST',
-      headers: getHeaders(),
+      headers: { ...getHeaders(), 'X-Remember': remember ? 'yes' : 'no' },
       body: JSON.stringify({ email, password }),
     });
-    return handleResponse(res); // returns { access_token, token_type }
+    return handleResponse(res);
   },
 
   // ── User Profile ──────────────────────────────────────────────────────────
@@ -78,9 +76,10 @@ export const api = {
   },
 
   updateProfile: async (updates) => {
+    const headers = getHeaders();
     const res = await fetch(`${API_URL}/users/me`, {
       method: 'PUT',
-      headers: getHeaders(),
+      headers,
       body: JSON.stringify(updates),
     });
     return handleResponse(res);
@@ -96,11 +95,14 @@ export const api = {
     if (filters.endDate) params.append('end_date', filters.endDate);
     params.append('limit', '100');
 
-    const res = await fetch(`${API_URL}/expenses?${params.toString()}`, {
-      headers: getHeaders(),
-    });
-    const data = await handleResponse(res);
-    return (data?.expenses || []).map(normalizeExpense);
+    const expenses = [];
+    for (let page = 1; ; page++) {
+      params.set('page', page);
+      const res = await fetch(API_URL + '/expenses?' + params, { headers: getHeaders() });
+      const data = await handleResponse(res);
+      expenses.push(...data.expenses.map(normalizeExpense));
+      if (page >= data.pages) return expenses;
+    }
   },
 
   addExpense: async (expense) => {

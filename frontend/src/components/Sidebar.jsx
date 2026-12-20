@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -6,14 +6,12 @@ import {
   ScanLine,
   TrendingUp,
   User,
-  LogOut,
   ChevronLeft,
-  ChevronRight,
-  TrendingDown
+  ChevronRight
 } from 'lucide-react';
 
 export const Sidebar = ({ profile }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
 
   const menuItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -32,11 +30,9 @@ export const Sidebar = ({ profile }) => {
       {/* Sidebar Header */}
       <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200/30 dark:border-slate-800/20">
         <div className="flex items-center space-x-2.5 overflow-hidden">
-          <div className="bg-indigo-600 p-2 rounded-xl text-white flex-shrink-0 shadow-lg shadow-indigo-600/30">
-            <TrendingDown className="w-5 h-5" />
-          </div>
+          <img src="/favicon.svg" alt="" width="38" />
           {!collapsed && (
-            <span className="font-bold text-lg tracking-tight bg-gradient-to-r from-indigo-500 via-indigo-600 to-emerald-500 bg-clip-text text-transparent truncate">
+            <span className="font-bold text-lg tracking-tight truncate">
               Antigravity Pay
             </span>
           )}
@@ -44,6 +40,7 @@ export const Sidebar = ({ profile }) => {
         
         {/* Toggle Collapse Button */}
         <button
+          aria-label="Toggle sidebar"
           onClick={() => setCollapsed(!collapsed)}
           className="absolute -right-3 top-6 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 p-1.5 rounded-full border border-slate-200 dark:border-slate-700 shadow-md hover:scale-110 active:scale-95 transition-all duration-200 cursor-pointer"
         >
@@ -57,6 +54,7 @@ export const Sidebar = ({ profile }) => {
           <NavLink
             key={item.path}
             to={item.path}
+            aria-label={item.name}
             className={({ isActive }) =>
               `flex items-center space-x-3.5 px-3.5 py-3 rounded-xl transition-all duration-200 font-medium group relative cursor-pointer ${
                 isActive
