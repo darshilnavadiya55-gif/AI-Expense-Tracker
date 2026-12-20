@@ -122,7 +122,9 @@ export const Register = (theme) => {
           </CardContent>
         </Card>
 
-        {/* Footer Link */}
+        <p className="text-center text-sm mt-5">
+          <a className="underline" href="/terms">Terms of use</a> · <a className="underline" href="/privacy">Privacy policy</a>
+        </p>
         <p className="text-center text-slate-400 text-sm mt-6 font-medium">
           Already have an account?{' '}
           <Link to="/login" className="text-indigo-600 dark:text-indigo-300 hover:underline font-semibold">

@@ -5,6 +5,7 @@ RUN npm ci
 COPY frontend/index.html frontend/vite.config.js ./
 COPY frontend/src ./src
 COPY frontend/public ./public
+ARG VITE_SUPPORT_EMAIL
 RUN npm run build
 
 FROM python:3.13-slim-bookworm

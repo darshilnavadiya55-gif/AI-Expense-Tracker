@@ -66,5 +66,10 @@ export function Home(props) {
         <Link className="action" to="/register">Create account <ArrowRight size={18}/></Link>
       </section>
     </main>
+    <footer className="wrap flex flex-wrap justify-center gap-5 py-10 font-semibold text-[var(--accent)]">
+      <a href="/blog">Money guides</a><a href="/calculator">Budget calculator</a>
+      <a href="/about">About</a><a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a><a href="/contact">Contact</a>
+    </footer>
   </>;
 }

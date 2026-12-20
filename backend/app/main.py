@@ -74,8 +74,16 @@ if settings.PRODUCTION or (frontend / "index.html").is_file():
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend_page(path: str):
-        if path == "favicon.svg":
+        if path in {"favicon.svg", "robots.txt", "sitemap.xml", "budget.js", "reading.css"}:
             return FileResponse(frontend / path)
+        if path in {"about", "privacy", "terms", "contact", "calculator", "blog"} or (
+            path.startswith("blog/") and path[5:].replace("-", "").isalpha()
+            and path.isascii() and len(path) < 100
+        ):
+            page = frontend / (path + ".html")
+            if page.is_file():
+                return FileResponse(page)
+            raise HTTPException(404)
         if path not in {"", "login", "register", "dashboard", "add-expense",
                         "receipts", "analytics", "profile"}:
             raise HTTPException(404)
