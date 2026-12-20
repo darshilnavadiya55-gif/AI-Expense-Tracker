@@ -1,6 +1,6 @@
 import { Home } from './pages/Home';
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/ui/Toast';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
@@ -48,18 +48,48 @@ const AuthListener = () => {
 // ---------------------------------------------------------------------------
 // Inner app shell — needs to be inside BrowserRouter for hooks to work
 // ---------------------------------------------------------------------------
+const adRoutes = new Set(['/', '/dashboard', '/analytics']);
+const documentAllowsAds = adRoutes.has(window.location.pathname);
+
+function AutoAds() {
+  useEffect(() => {
+    const nonce = document.querySelector('script[type="module"][nonce]')?.nonce;
+    if (!nonce || document.getElementById('auto-ads')) return;
+    const publisher = document.querySelector('meta[name="google-adsense-account"]').content;
+    const script = document.createElement('script');
+    script.id = 'auto-ads';
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.nonce = nonce;
+    script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + publisher;
+    document.head.append(script);
+  }, []);
+  return null;
+}
+
 function AppShell() {
   const { isAuthenticated } = useAuth();
+  const { pathname } = useLocation();
+  // Removing a script element cannot unload third-party code. Switch documents
+  // before rendering a route with a different content security policy.
+  const reload = documentAllowsAds !== adRoutes.has(pathname);
+  useEffect(() => {
+    if (reload) window.location.reload();
+  }, [reload]);
+  if (reload) return null;
   return <SessionRoutes key={String(isAuthenticated)} />;
 }
 
 function SessionRoutes() {
+  const { pathname } = useLocation();
+  const { isAuthenticated } = useAuth();
   const { loading, loadError, expenses, profile, addExpense, deleteExpense, updateProfile, clearAllData } = useExpenses();
 
   const theme = { darkMode: profile.darkMode, toggleTheme: () => updateProfile({ darkMode: !profile.darkMode }) };
   return (
     <>
       <AuthListener />
+      {documentAllowsAds && (pathname === '/' ? !isAuthenticated : isAuthenticated && !loading && !loadError) && <AutoAds />}
       <Routes>
         <Route path="/" element={<Home {...theme} />} />
         <Route path="/login" element={<Login {...theme} />} />

@@ -9,7 +9,7 @@ const cards = Object.entries(guides).map(([slug, [title, summary]], i) =>
 function publicFiles(email) {
   const pages = {
     blog: ['Money guides', 'Practical ways to plan a month, check receipts and understand everyday spending.', `<section>${cards}</section>`],
-    calculator: ['Monthly budget calculator', 'Try a 50/30/20 split using your monthly take-home pay. Your input stays in this browser.',
+    calculator: ['Monthly budget calculator', 'Try a 50/30/20 split using your monthly take-home pay. The calculator runs in your browser.',
       `<label for="pay">Monthly income (₹)</label>
        <input id="pay" type="number" min="0" max="999999999" step="0.01" value="40000">
        <output for="pay"></output><p><a href="/blog/budget-split">How to adjust the split →</a></p>
@@ -20,7 +20,7 @@ function publicFiles(email) {
       `<h2>Account and records</h2><p>We store your name, email, password hash, preferences and expenses in MongoDB to operate your account and generate reports. Session cookies keep you signed in. Browser storage helps synchronise sessions across tabs. Our hosting provider Render processes requests including IP addresses.</p>
        <h2>Receipts and analysis</h2><p>The server processes uploaded images to extract text. When AI features are configured, Google Gemini may receive receipt text or details such as recent expenses, category totals and your budget to produce results. Remove sensitive details before uploading. You can enter purchases manually.</p>
        <h2>Your controls</h2><p>Export expenses from the dashboard or delete individual entries. Deleting an expense does not close your account. See <a href="/contact">Contact</a> for support availability. </p>
-       <h2>Advertising on Money guides</h2><p>Money guides load Google AdSense when you open them. Google and its partners may use cookies, IP addresses, device identifiers and browsing activity to display, personalise and measure ads. We do not send your expense records to Google for advertising. The tracker and calculator do not load the ad script.</p>
+       <h2>Advertising</h2><p>Public pages, including the calculator, and the dashboard and analytics screens load Google AdSense. Google and its partners may use cookies, IP addresses, device identifiers and browsing activity to display, personalise and measure ads. Third-party scripts can access content displayed on these pages. We do not pass your expense records or income as ad targeting parameters.</p>
        <p>Where a Google consent message appears, you can use it to manage your advertising preferences. To remove existing cookies use your browser settings. Learn <a href="https://policies.google.com/technologies/partner-sites">how Google uses data</a> or review <a href="https://myadcenter.google.com/">Google ad settings</a>.</p>`],
     terms: ['Terms of use', 'Use Antigravity Pay to organise your own spending records.',
       '<h2>Using your account</h2><p>Keep your credentials private. Only upload information you have permission to use. Do not attempt to access another account or disrupt the service.</p><h2>Checking results</h2><p>Receipt extraction and forecasts can be inaccurate. Verify entries before saving and keep copies of important records. Guides and calculator results are educational examples. They do not provide personalised financial advice.</p>'],
@@ -40,7 +40,6 @@ function publicFiles(email) {
     files[path + '.html'] = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta name="google-adsense-account" content="ca-pub-3859689268325901">
       <meta name="viewport" content="width=device-width, initial-scale=1">
-      ${path === 'blog' || path.startsWith('blog/') ? '<!--guide-ads-->' : ''}
       <title>${title} | Antigravity Pay</title><meta name="description" content="${summary}">
       <link rel="canonical" href="${origin}/${path}"><link rel="stylesheet" href="/reading.css">
       <link rel="icon" href="/favicon.svg"></head><body>

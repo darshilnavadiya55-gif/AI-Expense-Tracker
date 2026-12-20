@@ -69,6 +69,28 @@ async def health():
     return {"status": "ok"}
 
 
+def ad_page(page: Path, *, react=False):
+    nonce = token_urlsafe(24)
+    html = page.read_text(encoding="utf-8").replace("<script ", f'<script nonce="{nonce}" ')
+    # React waits for the authenticated account to load before requesting ads.
+    if not react:
+        html = html.replace(
+            "</head>",
+            f'<script nonce="{nonce}" async crossorigin="anonymous" '
+            'src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
+            '?client=ca-pub-3859689268325901"></script></head>'
+        )
+    return HTMLResponse(html, headers={
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": (
+            f"script-src 'nonce-{nonce}' 'strict-dynamic'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src https: data: blob:; frame-src https:; connect-src https:"
+        ),
+    })
+
+
 frontend = Path(settings.FRONTEND_DIR)
 if settings.PRODUCTION or (frontend / "index.html").is_file():
     app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
@@ -82,27 +104,14 @@ if settings.PRODUCTION or (frontend / "index.html").is_file():
             and path.isascii() and len(path) < 100
         ):
             page = frontend / (path + ".html")
-            if page.is_file() and settings.PRODUCTION and path.startswith("blog"):
-                nonce = token_urlsafe(24)
-                html = page.read_text(encoding="utf-8").replace(
-                    "<!--guide-ads-->",
-                    f'<script nonce="{nonce}" async crossorigin="anonymous" '
-                    'src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
-                    '?client=ca-pub-3859689268325901"></script>'
-                )
-                return HTMLResponse(html, headers={
-                    "Cache-Control": "no-store",
-                    "Content-Security-Policy": (
-                        f"script-src 'nonce-{nonce}' 'strict-dynamic'; "
-                        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
-                        "form-action 'self'; style-src 'self' 'unsafe-inline'; "
-                        "img-src https: data: blob:; frame-src https:; connect-src https:"
-                    ),
-                })
+            if page.is_file() and settings.PRODUCTION:
+                return ad_page(page)
             if page.is_file():
                 return FileResponse(page)
             raise HTTPException(404)
         if path not in {"", "login", "register", "dashboard", "add-expense",
                         "receipts", "analytics", "profile"}:
             raise HTTPException(404)
+        if settings.PRODUCTION and path in {"", "dashboard", "analytics"}:
+            return ad_page(frontend / "index.html", react=True)
         return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
