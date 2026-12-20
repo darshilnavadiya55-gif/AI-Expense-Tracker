@@ -36,6 +36,7 @@ function publicFiles(email) {
   }
   for (const [path, [title, summary, body]] of Object.entries(pages)) {
     files[path + '.html'] = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+      <meta name="google-adsense-account" content="ca-pub-3859689268325901">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>${title} | Antigravity Pay</title><meta name="description" content="${summary}">
       <link rel="canonical" href="${origin}/${path}"><link rel="stylesheet" href="/reading.css">
