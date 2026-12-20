@@ -138,3 +138,8 @@ output div {
 output div:last-child {
     border: 0
 }
+.ad-choice { margin: -24px 0 28px; font-size: 15px; }
+.ad-choice div { padding: 16px; background: #e1f4ea; border-radius: 14px; }
+.ad-choice p { margin: 0 0 12px; }
+.ad-choice button { cursor: pointer; font: inherit; color: #076554; border: 1px solid; background: white; padding: 7px 14px; border-radius: 24px; }
+.ad-choice button:hover { background: #076554; color: white; }

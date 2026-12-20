@@ -38,7 +38,7 @@ class RequestGuard:
                 headers["Referrer-Policy"] = "no-referrer"
                 if api:
                     headers["Cache-Control"] = "no-store"
-                if settings.PRODUCTION:
+                if settings.PRODUCTION and "content-security-policy" not in headers:
                     headers["Content-Security-Policy"] = (
                         "default-src 'self'; object-src 'none'; base-uri 'none'; "
                         "frame-ancestors 'none'; form-action 'self'; "

@@ -1,9 +1,10 @@
 import logging
+from secrets import token_urlsafe
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from app.config.settings import settings
 from app.database.connection import db, connect_to_mongo, close_mongo_connection
 from fastapi.exceptions import RequestValidationError
@@ -74,13 +75,28 @@ if settings.PRODUCTION or (frontend / "index.html").is_file():
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend_page(path: str):
-        if path in {"favicon.svg", "robots.txt", "sitemap.xml", "budget.js", "reading.css"}:
+        if path in {"favicon.svg", "robots.txt", "sitemap.xml", "budget.js", "reading.css", "guide-ads.js"}:
             return FileResponse(frontend / path)
         if path in {"about", "privacy", "terms", "contact", "calculator", "blog"} or (
             path.startswith("blog/") and path[5:].replace("-", "").isalpha()
             and path.isascii() and len(path) < 100
         ):
             page = frontend / (path + ".html")
+            if page.is_file() and settings.PRODUCTION and path.startswith("blog"):
+                nonce = token_urlsafe(24)
+                html = page.read_text(encoding="utf-8").replace(
+                    "<!--guide-ads-->",
+                    f'<script nonce="{nonce}" defer src="/guide-ads.js"></script>'
+                )
+                return HTMLResponse(html, headers={
+                    "Cache-Control": "no-store",
+                    "Content-Security-Policy": (
+                        f"script-src 'nonce-{nonce}' 'strict-dynamic'; "
+                        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
+                        "form-action 'self'; style-src 'self' 'unsafe-inline'; "
+                        "img-src https: data: blob:; frame-src https:; connect-src https:"
+                    ),
+                })
             if page.is_file():
                 return FileResponse(page)
             raise HTTPException(404)
