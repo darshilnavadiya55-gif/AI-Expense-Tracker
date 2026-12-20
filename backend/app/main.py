@@ -75,7 +75,7 @@ if settings.PRODUCTION or (frontend / "index.html").is_file():
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend_page(path: str):
-        if path in {"favicon.svg", "robots.txt", "sitemap.xml", "budget.js", "reading.css", "guide-ads.js"}:
+        if path in {"favicon.svg", "robots.txt", "sitemap.xml", "budget.js", "reading.css"}:
             return FileResponse(frontend / path)
         if path in {"about", "privacy", "terms", "contact", "calculator", "blog"} or (
             path.startswith("blog/") and path[5:].replace("-", "").isalpha()
@@ -86,7 +86,9 @@ if settings.PRODUCTION or (frontend / "index.html").is_file():
                 nonce = token_urlsafe(24)
                 html = page.read_text(encoding="utf-8").replace(
                     "<!--guide-ads-->",
-                    f'<script nonce="{nonce}" defer src="/guide-ads.js"></script>'
+                    f'<script nonce="{nonce}" async crossorigin="anonymous" '
+                    'src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
+                    '?client=ca-pub-3859689268325901"></script>'
                 )
                 return HTMLResponse(html, headers={
                     "Cache-Control": "no-store",
